@@ -159,17 +159,13 @@ header{position:relative}
   <p class="lead">Your home stock, shared with your household.</p>
   <div id="loginEmailStep">
     <label class="f">Email
-      <input id="loginEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+      <input id="loginEmail" type="email" inputmode="email" autocomplete="username" placeholder="you@example.com">
     </label>
-    <button type="button" class="big" id="sendCode">Email me a sign-in code</button>
-  </div>
-  <div id="loginCodeStep" hidden>
-    <p class="lead">We sent a code to <strong id="codeFor"></strong>. It can take a minute; check spam too.</p>
-    <label class="f">Code
-      <input id="loginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+    <label class="f">Password
+      <input id="loginPassword" type="password" autocomplete="current-password">
     </label>
-    <button type="button" class="big" id="verifyCode">Sign in</button>
-    <button type="button" class="link" id="backToEmail">Use a different email or send a new code</button>
+    <button type="button" class="big" id="signIn">Sign in</button>
+    <p class="lead">No account yet? Ask whoever set up Shelf to create one for you.</p>
   </div>
   <p class="formErr" id="loginMsg" role="status"></p>
 </section>
@@ -783,7 +779,6 @@ function fromRow(r){
 function showLogin(step, msg){
   $('login').hidden = false;
   $('loginEmailStep').hidden = step!=='email';
-  $('loginCodeStep').hidden = step!=='code';
   $('loginMsg').textContent = msg || '';
   document.querySelector('.wrap').hidden = true;
   document.querySelector('.bar').hidden = true;
@@ -793,33 +788,22 @@ function hideLogin(){
   document.querySelector('.wrap').hidden = false;
   document.querySelector('.bar').hidden = false;
 }
-async function sendCode(){
+async function signIn(){
   const email = $('loginEmail').value.trim().toLowerCase();
+  const password = $('loginPassword').value;
   if(!/^\S+@\S+\.\S+$/.test(email)){ $('loginMsg').textContent = 'Enter your email address.'; return; }
-  $('sendCode').disabled = true; $('loginMsg').textContent = 'Sending…';
-  const { error } = await sb.auth.signInWithOtp({ email });
-  $('sendCode').disabled = false;
+  if(!password){ $('loginMsg').textContent = 'Enter your password.'; return; }
+  $('signIn').disabled = true; $('loginMsg').textContent = 'Signing in\u2026';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  $('signIn').disabled = false;
   if(error){
-    $('loginMsg').textContent = /rate|seconds|too many/i.test(error.message)
-      ? 'Too many codes sent. Wait a minute and try again.'
-      : 'Couldn\u2019t send the code: ' + error.message;
+    $('loginMsg').textContent = /invalid/i.test(error.message)
+      ? 'Wrong email or password.'
+      : 'Couldn\u2019t sign in: ' + error.message;
     return;
   }
   try { localStorage.setItem('shelf-login-email', email); } catch(e){}
-  $('codeFor').textContent = email;
-  $('loginCode').value = '';
-  showLogin('code', '');
-  setTimeout(()=>$('loginCode').focus(), 50);
-}
-async function verifyCode(){
-  const email = $('codeFor').textContent;
-  const token = $('loginCode').value.replace(/\D/g,'');
-  if(token.length < 6){ $('loginMsg').textContent = 'Enter the code from the email.'; return; }
-  $('verifyCode').disabled = true; $('loginMsg').textContent = 'Checking…';
-  const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-  $('verifyCode').disabled = false;
-  if(error){ $('loginMsg').textContent = 'That code didn\u2019t work. Check it, or send a new one.'; return; }
-  /* onAuthStateChange takes it from here */
+  $('loginPassword').value = '';
 }
 async function signOut(){
   if(!confirm('Sign out of Shelf on this device?')) return;
@@ -889,11 +873,9 @@ function init(){
   }
   sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
   try { const e = localStorage.getItem('shelf-login-email'); if(e) $('loginEmail').value = e; } catch(e){}
-  $('sendCode').onclick = sendCode;
-  $('verifyCode').onclick = verifyCode;
-  $('backToEmail').onclick = ()=>showLogin('email','');
-  $('loginEmail').addEventListener('keydown', e=>{ if(e.key==='Enter') sendCode(); });
-  $('loginCode').addEventListener('keydown', e=>{ if(e.key==='Enter') verifyCode(); });
+  $('signIn').onclick = signIn;
+  $('loginEmail').addEventListener('keydown', e=>{ if(e.key==='Enter') $('loginPassword').focus(); });
+  $('loginPassword').addEventListener('keydown', e=>{ if(e.key==='Enter') signIn(); });
   $('signOut').onclick = signOut;
   let startedFor = null;
   sb.auth.onAuthStateChange((event, session) => {

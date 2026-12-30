@@ -18,4 +18,5 @@
 
 ## 第 3 阶段：扫描收据和照片
 - 用 Google Gemini 免费额度识别图片，密钥存在 Supabase 的 Secrets 里（GEMINI_API_KEY）
+- 扫描在后台进行，结果先存进 scans 表（运行一次 `scans.sql` 建表），扫描时可以切到别的 App
 - 想换模型：在 Secrets 里加 GEMINI_MODEL，例如 gemini-flash-lite-latest

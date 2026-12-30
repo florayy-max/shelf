@@ -207,7 +207,7 @@ header{position:relative}
     </div>
 
     <div id="scanStep2" hidden>
-      <div class="thinking"><span class="dots" aria-hidden="true"></span><br>Reading your photo<span>This usually takes 15 to 60 seconds.</span></div>
+      <div class="thinking"><span class="dots" aria-hidden="true"></span><br>Reading your photo<span>Usually 15 to 60 seconds. You can switch apps or lock your phone; the result will be here when you come back.</span></div>
       <div class="actions" style="grid-template-columns:1fr"><button type="button" id="scanStop">Stop</button></div>
     </div>
 
@@ -569,17 +569,25 @@ function shrinkImage(file){
     img.src = url;
   });
 }
-async function askScanner(prompt, files, signal){
+/* A scan runs on Supabase in the background and its result is saved in the "scans" table,
+   so switching apps or locking the phone doesn't lose it. */
+const PENDING_KEY = 'shelf-pending-scan';
+let pollTimer = null, activeScan = null, reviewScanId = null;
+function savePending(p){ try { p ? localStorage.setItem(PENDING_KEY, JSON.stringify(p)) : localStorage.removeItem(PENDING_KEY); } catch(e){} }
+function loadPending(){ try { return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch(e){ return null; } }
+function dropScanRow(id){ if(id && sb) sb.from('scans').delete().eq('id', id).then(()=>{}, ()=>{}); }
+async function startScan(prompt, files, mode, signal){
   const images = await Promise.all(files.map(shrinkImage));
   const { data: { session } } = await sb.auth.getSession();
   if(!session){ const e = new Error('signed out'); e.code = 'session_expired'; throw e; }
   const cfg = window.SHELF_CONFIG;
+  const scanId = newId();
   let r;
   try {
     r = await fetch(cfg.supabaseUrl.replace(/\/$/,'') + '/functions/v1/scan', {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + session.access_token },
-      body: JSON.stringify({ prompt, images })
+      body: JSON.stringify({ prompt, images, scanId, mode })
     });
   } catch(err){
     if(err && err.name === 'AbortError'){ const e = new Error('cancelled'); e.code = 'cancelled'; throw e; }
@@ -587,8 +595,52 @@ async function askScanner(prompt, files, signal){
   }
   let body = null; try { body = await r.json(); } catch(e){}
   if(!r.ok){ const e = new Error('scan failed'); e.code = (body && body.error) || ('http_' + r.status); e.detail = body && body.detail; throw e; }
-  return body;
+  return scanId;
 }
+function showScanError(code, detail){
+  scanStep(1);
+  const known = errorCopy(code);
+  scanError(detail && /^(ai_error|bad_output|server_error|bad_key|http_\d+)$/.test(code||'')
+    ? known + ' Details: ' + String(detail).slice(0, 260)
+    : known);
+}
+function watchScan(p){
+  activeScan = p; savePending(p);
+  scanError('');
+  if(!$('scanDlg').open){ renderModes(); $('scanDlg').showModal(); }
+  scanStep(2);
+  pollScan();
+}
+function stopWatching(deleteRow){
+  const p = activeScan; activeScan = null;
+  clearTimeout(pollTimer); savePending(null);
+  if(p && deleteRow) dropScanRow(p.id);
+}
+async function pollScan(){
+  clearTimeout(pollTimer);
+  const p = activeScan; if(!p) return;
+  if(Date.now() - p.at > 5*60*1000){ stopWatching(true); showScanError('timeout'); return; }
+  const { data, error } = await sb.from('scans').select('status,result,error,error_detail').eq('id', p.id).maybeSingle();
+  if(activeScan !== p) return;
+  if(error){ pollTimer = setTimeout(pollScan, 3000); return; }            /* offline for a moment: keep trying */
+  if(!data){ stopWatching(false); showScanError('lost'); return; }
+  if(data.status === 'pending'){ pollTimer = setTimeout(pollScan, 2000); return; }
+  if(data.status === 'error'){ stopWatching(true); showScanError(data.error, data.error_detail); return; }
+  stopWatching(false);
+  reviewScanId = p.id;
+  const res = data.result || {};
+  const list = Array.isArray(res.items) ? res.items : [];
+  if(!list.length){ dropScanRow(reviewScanId); reviewScanId = null; scanStep(1); scanError('No items found in that photo. Try a closer, brighter photo.'); return; }
+  buildReview(res, list, p.mode || 'receipt');
+}
+function resumePendingScan(){
+  const p = loadPending();
+  if(!p || !p.id) return;
+  if(Date.now() - p.at > 10*60*1000){ savePending(null); dropScanRow(p.id); return; }
+  if(activeScan && activeScan.id === p.id){ pollScan(); return; }
+  watchScan(p); toast('Picking up your last scan\u2026');
+}
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && activeScan) pollScan(); });
 function scanStep(n){
   [1,2,3].forEach(i=>{ $('scanStep'+i).hidden = i!==n; });
   $('scanTitle').textContent = n===3 ? 'Check before adding' : 'Scan a photo';
@@ -613,6 +665,8 @@ function openScan(){
 }
 function closeScan(){
   if(scanCtl){ scanCtl.abort(); scanCtl=null; }
+  if(activeScan) stopWatching(true);
+  if(reviewScanId){ dropScanRow(reviewScanId); reviewScanId = null; }
   $('scanDlg').close();
 }
 function errorCopy(code){
@@ -626,6 +680,9 @@ function errorCopy(code){
     case 'http_404': return 'Scanning isn\u2019t set up yet: the "scan" function wasn\u2019t found in Supabase.';
     case 'http_401': return 'The scanner refused the sign-in. In Supabase, turn off "Verify JWT" for the scan function, then retry.';
     case 'bad_key': return 'Google rejected the Gemini key. Copy the key again from aistudio.google.com and save it in Supabase as GEMINI_API_KEY.';
+    case 'timeout': return 'The scan took too long. Try again.';
+    case 'lost': return 'That scan was lost. Pick the photos again to retry.';
+    case 'no_scans_table': return 'Scanning needs one more setup step: run scans.sql in Supabase (SQL Editor).';
     case 'too_large': return 'Those photos are too big. Try fewer photos at once.';
     case 'bad_output': return 'The scanner gave an unreadable answer. Try again.';
     default: return 'Something went wrong reading the photo. Try again.';
@@ -667,20 +724,14 @@ async function runScan(files){
   const mode = scanMode;
   const ctl = new AbortController(); scanCtl = ctl;
   try {
-    const res = await askScanner(buildPrompt(mode), files, ctl.signal);
-    if(scanCtl!==ctl) return;
+    const id = await startScan(buildPrompt(mode), files, mode, ctl.signal);
+    if(scanCtl!==ctl){ dropScanRow(id); return; }
     scanCtl = null;
-    const list = res && Array.isArray(res.items) ? res.items : [];
-    if(!list.length){ scanStep(1); scanError('No items found in that photo. Try a closer, brighter photo.'); return; }
-    buildReview(res, list, mode);
+    watchScan({ id, mode, at: Date.now() });
   } catch(e){
     if(scanCtl===ctl) scanCtl = null;
     if(e && e.code==='cancelled'){ if($('scanDlg').open) scanStep(1); return; }
-    scanStep(1);
-    const known = errorCopy(e && e.code);
-    scanError(e && e.detail && /^(ai_error|bad_output|server_error|bad_key|http_\d+)$/.test(e.code||'')
-      ? known + ' Details: ' + String(e.detail).slice(0, 260)
-      : known);
+    showScanError(e && e.code, e && e.detail);
   }
 }
 function findExisting(r){
@@ -789,6 +840,7 @@ async function applyReview(){
       items.set(it.id, it); toSave.push(it);
     }
   });
+  if(reviewScanId){ dropScanRow(reviewScanId); reviewScanId = null; }
   $('scanDlg').close(); render();
   toast(`Added ${chosen.length} item${chosen.length===1?'':'s'} to your shelf`);
   for(const it of toSave){ await saveNow(it); }
@@ -797,10 +849,10 @@ $('scanBtn').onclick = openScan;
 $('pickBtn').onclick = ()=>{ $('scanFile').value=''; $('scanFile').click(); };
 $('scanFile').onchange = ()=>{ runScan([...$('scanFile').files]); };
 $('scanCancel').onclick = closeScan;
-$('scanStop').onclick = ()=>{ if(scanCtl){ scanCtl.abort(); } };
+$('scanStop').onclick = ()=>{ if(scanCtl){ scanCtl.abort(); } if(activeScan){ stopWatching(true); scanStep(1); } };
 $('reviewCancel').onclick = ()=>{ if(confirm('Discard these scanned items?')) closeScan(); };
 $('reviewAdd').onclick = applyReview;
-$('scanDlg').addEventListener('cancel', ()=>{ if(scanCtl){ scanCtl.abort(); scanCtl=null; } });
+$('scanDlg').addEventListener('cancel', e=>{ e.preventDefault(); if($('scanStep3').hidden || confirm('Discard these scanned items?')) closeScan(); });
 
 /* ---------- storage setup (Supabase) ---------- */
 let sb = null, channel = null, me = null;
@@ -878,6 +930,7 @@ async function startShelf(session){
     }
   } catch(e){}
   await reloadItems();
+  resumePendingScan();
   if(channel) sb.removeChannel(channel);
   channel = sb.channel('items-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, payload => {

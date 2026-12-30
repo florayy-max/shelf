@@ -7,6 +7,11 @@
 - `manifest.json`、`icon-192.png`、`icon-512.png`：让手机可以“添加到主屏幕”
 - `sw.js`：没网的时候也能打开
 
-## 目前版本（第 1 阶段）
-- 数据保存在当前这台设备的浏览器里，不同手机之间不共享
+- `config.js`：填 Supabase 的网址和 key
+- `setup.sql`：在 Supabase 里运行一次，建数据表（不用上传到 GitHub，上传了也没关系）
+
+## 目前版本（第 2 阶段）
+- 用邮箱验证码登录
+- 家人共用一份清单，改动几秒内同步到所有手机
+- 添加家人：Supabase > Table Editor > members 表 > Insert row，填他的邮箱
 - 扫描收据和照片还没有接上（第 3 阶段）

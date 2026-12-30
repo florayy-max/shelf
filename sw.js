@@ -1,6 +1,6 @@
 // Lets Shelf open even without internet. Bump the version when files change.
-const CACHE = 'shelf-v1';
-const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'shelf-v2';
+const FILES = ['./', './index.html', './config.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
   self.skipWaiting();
@@ -11,6 +11,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // Only cache the app's own files and the sign-in library, never your shelf data
+  if (url.origin !== self.location.origin && url.hostname !== 'cdn.jsdelivr.net') return;
   e.respondWith(
     fetch(e.request).then(res => {
       const copy = res.clone();

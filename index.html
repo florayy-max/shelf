@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Shelf">
 <link rel="manifest" href="manifest.json">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -139,13 +141,44 @@ legend{font-weight:600;font-size:.95rem;margin-bottom:6px;padding:0}
 .formErr{color:var(--bad);font-size:.9rem;margin:-6px 0 0;min-height:0}
 
 @media (prefers-reduced-motion: reduce){*{transition:none!important}.stepper button:active{transform:none}}
+[hidden]{display:none!important}
+.login{max-width:440px;margin:0 auto;padding:48px 20px;display:grid;gap:16px}
+.login h1{font-size:2.6rem;font-weight:800;letter-spacing:-0.03em;margin:0}
+.login .lead{margin:0;color:var(--muted)}
+.login > div{display:grid;gap:14px}
+.big{border:0;border-radius:16px;padding:16px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1.05rem}
+.big:disabled{opacity:.6}
+.link{background:none;border:0;color:var(--accent);font-weight:600;padding:6px 0;text-align:left}
+header{position:relative}
+.signout{position:absolute;top:14px;right:0;font-size:.9rem}
 </style>
 </head>
 <body>
+<section class="login" id="login" hidden>
+  <h1>Shelf</h1>
+  <p class="lead">Your home stock, shared with your household.</p>
+  <div id="loginEmailStep">
+    <label class="f">Email
+      <input id="loginEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+    </label>
+    <button type="button" class="big" id="sendCode">Email me a sign-in code</button>
+  </div>
+  <div id="loginCodeStep" hidden>
+    <p class="lead">We sent a code to <strong id="codeFor"></strong>. It can take a minute; check spam too.</p>
+    <label class="f">Code
+      <input id="loginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+    </label>
+    <button type="button" class="big" id="verifyCode">Sign in</button>
+    <button type="button" class="link" id="backToEmail">Use a different email or send a new code</button>
+  </div>
+  <p class="formErr" id="loginMsg" role="status"></p>
+</section>
+
 <div class="wrap">
   <header>
     <h1>Shelf</h1>
     <p class="status" id="status" role="status">Loading your list…</p>
+    <button type="button" class="link signout" id="signOut">Sign out</button>
   </header>
 
   <div class="attn">
@@ -734,57 +767,143 @@ $('reviewCancel').onclick = ()=>{ if(confirm('Discard these scanned items?')) cl
 $('reviewAdd').onclick = applyReview;
 $('scanDlg').addEventListener('cancel', ()=>{ if(scanCtl){ scanCtl.abort(); scanCtl=null; } });
 
-/* ---------- storage setup ---------- */
-function useLocal(){
-  const KEY = 'shelf-items-v1';
-  try { const raw = localStorage.getItem(KEY); if(raw){ JSON.parse(raw).forEach(i=>items.set(i.id,i)); } } catch(e){}
-  const persist = ()=>{ try { localStorage.setItem(KEY, JSON.stringify([...items.values()])); return Promise.resolve(); } catch(e){ return Promise.reject(e); } };
-  store = { save: ()=>persist(), remove: ()=>persist() };
-  loaded = true;
-  setStatus('Saved on this device only');
+/* ---------- storage setup (Supabase) ---------- */
+let sb = null, channel = null, me = null;
+function toRow(it){
+  const c = clean(it);
+  return { id: it.id, name: c.name, qty: c.qty, unit: c.unit, location: c.location,
+    expiry: c.expiry, low_at: c.lowAt, expiry_estimated: c.expiryEstimated,
+    updated_at: new Date().toISOString(), updated_by: me ? me.email : null };
+}
+function fromRow(r){
+  return { id: r.id, name: r.name || '', qty: Number(r.qty)||0, unit: r.unit || '',
+    location: r.location || 'other', expiry: r.expiry || '', lowAt: Number(r.low_at)||0,
+    expiryEstimated: !!r.expiry_estimated };
+}
+function showLogin(step, msg){
+  $('login').hidden = false;
+  $('loginEmailStep').hidden = step!=='email';
+  $('loginCodeStep').hidden = step!=='code';
+  $('loginMsg').textContent = msg || '';
+  document.querySelector('.wrap').hidden = true;
+  document.querySelector('.bar').hidden = true;
+}
+function hideLogin(){
+  $('login').hidden = true;
+  document.querySelector('.wrap').hidden = false;
+  document.querySelector('.bar').hidden = false;
+}
+async function sendCode(){
+  const email = $('loginEmail').value.trim().toLowerCase();
+  if(!/^\S+@\S+\.\S+$/.test(email)){ $('loginMsg').textContent = 'Enter your email address.'; return; }
+  $('sendCode').disabled = true; $('loginMsg').textContent = 'Sending…';
+  const { error } = await sb.auth.signInWithOtp({ email });
+  $('sendCode').disabled = false;
+  if(error){
+    $('loginMsg').textContent = /rate|seconds|too many/i.test(error.message)
+      ? 'Too many codes sent. Wait a minute and try again.'
+      : 'Couldn\u2019t send the code: ' + error.message;
+    return;
+  }
+  try { localStorage.setItem('shelf-login-email', email); } catch(e){}
+  $('codeFor').textContent = email;
+  $('loginCode').value = '';
+  showLogin('code', '');
+  setTimeout(()=>$('loginCode').focus(), 50);
+}
+async function verifyCode(){
+  const email = $('codeFor').textContent;
+  const token = $('loginCode').value.replace(/\D/g,'');
+  if(token.length < 6){ $('loginMsg').textContent = 'Enter the code from the email.'; return; }
+  $('verifyCode').disabled = true; $('loginMsg').textContent = 'Checking…';
+  const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+  $('verifyCode').disabled = false;
+  if(error){ $('loginMsg').textContent = 'That code didn\u2019t work. Check it, or send a new one.'; return; }
+  /* onAuthStateChange takes it from here */
+}
+async function signOut(){
+  if(!confirm('Sign out of Shelf on this device?')) return;
+  await sb.auth.signOut();
+}
+async function startShelf(session){
+  me = session.user;
+  hideLogin();
+  setStatus('Loading your list\u2026');
+  /* Is this email on the household list? */
+  const { data: mem, error: memErr } = await sb.from('members').select('email').limit(1);
+  if(memErr){ setStatus('Can\u2019t reach the database. Check config.js and your internet, then reload.', true); return; }
+  if(!mem || !mem.length){
+    items = new Map(); loaded = true; render();
+    $('main').textContent = '';
+    renderEmpty($('main'), 'Not on the household list yet', `${me.email} is signed in, but hasn\u2019t been added to this Shelf. Ask the owner to add this email in Supabase (members table), then reload.`);
+    setStatus('Signed in as ' + me.email);
+    return;
+  }
+  store = {
+    save: async it => { const { error } = await sb.from('items').upsert(toRow(it)); if(error) throw error; },
+    remove: async id => { const { error } = await sb.from('items').delete().eq('id', id); if(error) throw error; }
+  };
+  /* One-time move of items saved on this device by the stage-1 version */
+  try {
+    const raw = localStorage.getItem('shelf-items-v1');
+    const old = raw ? JSON.parse(raw) : [];
+    if(old.length){
+      const { error } = await sb.from('items').upsert(old.map(toRow));
+      if(!error){ localStorage.removeItem('shelf-items-v1'); toast(`Moved ${old.length} item${old.length===1?'':'s'} from this phone to the shared shelf`); }
+    }
+  } catch(e){}
+  await reloadItems();
+  if(channel) sb.removeChannel(channel);
+  channel = sb.channel('items-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, payload => {
+      if(payload.eventType === 'DELETE'){
+        const id = payload.old && payload.old.id;
+        if(id && !pending.has(id)){ items.delete(id); render(); }
+      } else if(payload.new){
+        const it = fromRow(payload.new);
+        if(!pending.has(it.id)){ items.set(it.id, it); render(); }
+      }
+    })
+    .subscribe(status => { if(status === 'SUBSCRIBED') reloadItems(); });
+}
+async function reloadItems(){
+  const { data, error } = await sb.from('items').select('*');
+  if(error){ loaded = true; setStatus('Can\u2019t load your list right now. Reload the page to try again.', true); render(); return; }
+  const next = new Map();
+  data.forEach(r => { next.set(r.id, pending.has(r.id) && items.has(r.id) ? items.get(r.id) : fromRow(r)); });
+  pending.forEach((_, id) => { if(!next.has(id) && items.has(id)) next.set(id, items.get(id)); });
+  items = next; loaded = true;
+  setStatus('Shared shelf \u00b7 ' + me.email);
   render();
 }
-async function init(){
+function init(){
   render();
-  const use = window.claude && window.claude.use ? n=>window.claude.use(n) : null;
-  if(!use){ useLocal(); return; }
-  initScan(use);
-  let db=null, user=null, uid=null;
-  try { [db, user] = await Promise.all([use('db'), use('user')]); uid = user ? await user.id() : null; } catch(e){}
-  if(!db){ useLocal(); return; }
-  const col = db.collection('items');
-  let canWrite = null;
-  try { canWrite = user ? await user.can('data.write') : null; } catch(e){}
-  store = {
-    save: it => col.doc(it.id).set(clean(it)),
-    remove: id => col.doc(id).delete()
-  };
-  if(canWrite===false) setReadOnly(true);
-  else if(uid){
-    /* move items saved before sharing (private list) into the shared shelf */
-    try {
-      const priv = db.collection('data/users/' + uid);
-      const old = await priv.get();
-      for(const d of old.docs){
-        await col.doc(d.id).set({...d.data()});
-        await priv.doc(d.id).delete();
-      }
-    } catch(e){}
+  const cfg = window.SHELF_CONFIG || {};
+  if(!window.supabase || !cfg.supabaseUrl || !cfg.supabaseKey || /PASTE/.test(cfg.supabaseUrl + cfg.supabaseKey)){
+    loaded = true; render();
+    $('main').textContent = '';
+    renderEmpty($('main'), 'Not connected yet', window.supabase ? 'Fill in your Supabase URL and key in config.js, then upload it again.' : 'Can\u2019t load the sign-in library. Check your internet and reload.');
+    setStatus('Setup needed', true);
+    $('addBtn').disabled = true;
+    return;
   }
-  col.onSnapshot(snap=>{
-    const next = new Map();
-    snap.docs.forEach(d=>{
-      if(pending.has(d.id) && items.has(d.id)) next.set(d.id, items.get(d.id));
-      else next.set(d.id, {id:d.id, ...d.data()});
-    });
-    pending.forEach((_,id)=>{ if(!next.has(id) && items.has(id)) next.set(id, items.get(id)); });
-    items = next; loaded = true;
-    if(!readOnly) setStatus('Shared shelf: everyone with access sees and edits the same list');
-    render();
-  }, err=>{
-    loaded = true;
-    setStatus('Can\u2019t reach your saved list right now. Reload the page to try again.', true);
-    render();
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  try { const e = localStorage.getItem('shelf-login-email'); if(e) $('loginEmail').value = e; } catch(e){}
+  $('sendCode').onclick = sendCode;
+  $('verifyCode').onclick = verifyCode;
+  $('backToEmail').onclick = ()=>showLogin('email','');
+  $('loginEmail').addEventListener('keydown', e=>{ if(e.key==='Enter') sendCode(); });
+  $('loginCode').addEventListener('keydown', e=>{ if(e.key==='Enter') verifyCode(); });
+  $('signOut').onclick = signOut;
+  let startedFor = null;
+  sb.auth.onAuthStateChange((event, session) => {
+    if(session && session.user){
+      if(startedFor !== session.user.id){ startedFor = session.user.id; setTimeout(()=>startShelf(session), 0); }
+    } else {
+      startedFor = null; me = null; store = null; items = new Map();
+      if(channel){ sb.removeChannel(channel); channel = null; }
+      showLogin('email','');
+    }
   });
 }
 init();

@@ -625,6 +625,7 @@ function errorCopy(code){
     case 'network': return 'Couldn\u2019t reach the scanner. Check your internet and try again.';
     case 'http_404': return 'Scanning isn\u2019t set up yet: the "scan" function wasn\u2019t found in Supabase.';
     case 'http_401': return 'The scanner refused the sign-in. In Supabase, turn off "Verify JWT" for the scan function, then retry.';
+    case 'bad_key': return 'Google rejected the Gemini key. Copy the key again from aistudio.google.com and save it in Supabase as GEMINI_API_KEY.';
     case 'too_large': return 'Those photos are too big. Try fewer photos at once.';
     case 'bad_output': return 'The scanner gave an unreadable answer. Try again.';
     default: return 'Something went wrong reading the photo. Try again.';
@@ -675,8 +676,11 @@ async function runScan(files){
   } catch(e){
     if(scanCtl===ctl) scanCtl = null;
     if(e && e.code==='cancelled'){ if($('scanDlg').open) scanStep(1); return; }
-    scanStep(1); scanError(errorCopy(e && e.code));
-    if(e && e.detail) console.warn('Scan error detail:', e.detail);
+    scanStep(1);
+    const known = errorCopy(e && e.code);
+    scanError(e && e.detail && /^(ai_error|bad_output|server_error|bad_key|http_\d+)$/.test(e.code||'')
+      ? known + ' Details: ' + String(e.detail).slice(0, 260)
+      : known);
   }
 }
 function findExisting(r){

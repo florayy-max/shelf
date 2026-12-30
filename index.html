@@ -545,18 +545,49 @@ $('fLow').onclick = ()=>{ filter = filter==='low' ? 'all' : 'low'; render(); };
 let sample = null, imgLimits = null, scanMode = 'receipt', scanCtl = null, review = [], reviewMode = 'receipt';
 const MODES = [
   {id:'receipt', label:'Receipt', hint:'New groceries are added on top of what you already have. Best-before dates are estimated from the purchase date.'},
-  {id:'photo', label:'Fridge or pantry', hint:'Claude counts what it can see. Things already on your shelf are left alone unless you tick them.'}
+  {id:'photo', label:'Fridge or pantry', hint:'The scanner counts what it can see. Things already on your shelf are left alone unless you tick them.'}
 ];
-async function initScan(use){
+/* Scanning goes through our own Supabase Edge Function ("scan"), which holds the free Gemini key */
+function initScan(){
+  imgLimits = { maxCount: 4 };
+  $('scanFile').accept = 'image/*';
+  $('scanBtn').hidden = false;
+}
+function shrinkImage(file){
+  return new Promise((resolve, reject)=>{
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = ()=>{
+      const max = 1600, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve({ mimeType: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); const e = new Error('bad image'); e.code = 'image_rejected'; reject(e); };
+    img.src = url;
+  });
+}
+async function askScanner(prompt, files, signal){
+  const images = await Promise.all(files.map(shrinkImage));
+  const { data: { session } } = await sb.auth.getSession();
+  if(!session){ const e = new Error('signed out'); e.code = 'session_expired'; throw e; }
+  const cfg = window.SHELF_CONFIG;
+  let r;
   try {
-    sample = await use('sample');
-    if(!sample) return;
-    const lim = await sample.limits().catch(()=>null);
-    if(!lim || !lim.images) return;
-    imgLimits = lim.images;
-    if(imgLimits.mediaTypes && imgLimits.mediaTypes.length) $('scanFile').accept = imgLimits.mediaTypes.join(',');
-    $('scanBtn').hidden = false;
-  } catch(e){}
+    r = await fetch(cfg.supabaseUrl.replace(/\/$/,'') + '/functions/v1/scan', {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ prompt, images })
+    });
+  } catch(err){
+    if(err && err.name === 'AbortError'){ const e = new Error('cancelled'); e.code = 'cancelled'; throw e; }
+    const e = new Error('network'); e.code = 'network'; throw e;
+  }
+  let body = null; try { body = await r.json(); } catch(e){}
+  if(!r.ok){ const e = new Error('scan failed'); e.code = (body && body.error) || ('http_' + r.status); e.detail = body && body.detail; throw e; }
+  return body;
 }
 function scanStep(n){
   [1,2,3].forEach(i=>{ $('scanStep'+i).hidden = i!==n; });
@@ -586,12 +617,16 @@ function closeScan(){
 }
 function errorCopy(code){
   switch(code){
-    case 'not_granted': return 'Scanning needs your OK to use Claude. Reload the page and allow it when asked.';
-    case 'rate_limited': return 'You\u2019ve reached a usage limit for now. Try again a bit later.';
-    case 'image_rejected': return 'That photo couldn\u2019t be read. Try a different photo (JPEG or PNG).';
-    case 'session_expired': return 'You\u2019ve been signed out. Sign in to Claude again, then retry.';
-    case 'refused': return 'Claude couldn\u2019t process that photo. Try a different one.';
-    case 'sampling_disabled': return 'Scanning isn\u2019t available on this account.';
+    case 'rate_limited': return 'The free scanning limit is used up for now. Wait a minute (or until tomorrow) and try again.';
+    case 'image_rejected': return 'That photo couldn\u2019t be read. Try a different photo.';
+    case 'session_expired': return 'You\u2019ve been signed out. Sign in again, then retry.';
+    case 'not_member': return 'Only household members can scan.';
+    case 'no_key': return 'Scanning isn\u2019t set up yet: the Gemini key is missing in Supabase (Edge Functions > Secrets).';
+    case 'network': return 'Couldn\u2019t reach the scanner. Check your internet and try again.';
+    case 'http_404': return 'Scanning isn\u2019t set up yet: the "scan" function wasn\u2019t found in Supabase.';
+    case 'http_401': return 'The scanner refused the sign-in. In Supabase, turn off "Verify JWT" for the scan function, then retry.';
+    case 'too_large': return 'Those photos are too big. Try fewer photos at once.';
+    case 'bad_output': return 'The scanner gave an unreadable answer. Try again.';
     default: return 'Something went wrong reading the photo. Try again.';
   }
 }
@@ -631,7 +666,7 @@ async function runScan(files){
   const mode = scanMode;
   const ctl = new AbortController(); scanCtl = ctl;
   try {
-    const res = await sample.json(buildPrompt(mode), {images: files, signal: ctl.signal, modelTier: 'default'});
+    const res = await askScanner(buildPrompt(mode), files, ctl.signal);
     if(scanCtl!==ctl) return;
     scanCtl = null;
     const list = res && Array.isArray(res.items) ? res.items : [];
@@ -641,7 +676,7 @@ async function runScan(files){
     if(scanCtl===ctl) scanCtl = null;
     if(e && e.code==='cancelled'){ if($('scanDlg').open) scanStep(1); return; }
     scanStep(1); scanError(errorCopy(e && e.code));
-    if(e && (e.code==='not_granted' || e.code==='sampling_disabled')) $('scanBtn').hidden = true;
+    if(e && e.detail) console.warn('Scan error detail:', e.detail);
   }
 }
 function findExisting(r){
@@ -812,6 +847,7 @@ async function signOut(){
 async function startShelf(session){
   me = session.user;
   hideLogin();
+  $('scanBtn').hidden = true;
   setStatus('Loading your list\u2026');
   /* Is this email on the household list? */
   const { data: mem, error: memErr } = await sb.from('members').select('email').limit(1);
@@ -823,6 +859,7 @@ async function startShelf(session){
     setStatus('Signed in as ' + me.email);
     return;
   }
+  initScan();
   store = {
     save: async it => { const { error } = await sb.from('items').upsert(toRow(it)); if(error) throw error; },
     remove: async id => { const { error } = await sb.from('items').delete().eq('id', id); if(error) throw error; }

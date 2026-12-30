@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shelf</title>
+<meta name="theme-color" content="#2E6A4F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E8EEEA; --surface:#FFFFFF; --ink:#1C2620; --muted:#5B6860; --line:#D2DBD5;
+  --accent:#2E6A4F; --accent-ink:#FFFFFF; --accent-soft:#D5E7DC;
+  --warn:#8A5800; --warn-soft:#FAE9C2; --bad:#A3362D; --bad-soft:#F6D8D4;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111714; --surface:#1A221D; --ink:#E5ECE7; --muted:#9AA79F; --line:#2B3730;
+    --accent:#72C198; --accent-ink:#0E1912; --accent-soft:#213729;
+    --warn:#EBB958; --warn-soft:#382C12; --bad:#F2907F; --bad-soft:#3C1E1A;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111714; --surface:#1A221D; --ink:#E5ECE7; --muted:#9AA79F; --line:#2B3730;
+  --accent:#72C198; --accent-ink:#0E1912; --accent-soft:#213729;
+  --warn:#EBB958; --warn-soft:#382C12; --bad:#F2907F; --bad-soft:#3C1E1A;
+  color-scheme:dark;
+}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%;}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.wrap{max-width:560px;margin:0 auto;padding:20px 16px 120px}
+
+header h1{font-size:2.6rem;font-weight:800;letter-spacing:-0.03em;line-height:1;margin:8px 0 4px}
+.status{font-size:.85rem;color:var(--muted);margin:0 0 18px;min-height:1.2em}
+.status.err{color:var(--bad)}
+
+.attn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.attn button{display:flex;align-items:baseline;gap:10px;text-align:left;border:2px solid transparent;border-radius:16px;padding:12px 14px;background:var(--surface)}
+.attn .n{font-size:1.9rem;font-weight:800;line-height:1}
+.attn .l{font-weight:600;font-size:.95rem}
+.attn .soon .n{color:var(--bad)}
+.attn .low .n{color:var(--warn)}
+.attn button[aria-pressed="true"]{border-color:var(--ink)}
+.attn button.zero .n{color:var(--muted)}
+
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:7px 15px;font-weight:600;font-size:.95rem}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+h2.group{font-size:1.05rem;font-weight:700;margin:22px 4px 8px;display:flex;justify-content:space-between;color:var(--ink)}
+h2.group span{color:var(--muted);font-weight:500}
+
+ul.list{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:18px;overflow:hidden}
+li.item{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-top:1px solid var(--line)}
+li.item:first-child{border-top:0}
+.info{flex:1;min-width:0;text-align:left;background:none;border:0;padding:6px 0}
+.name{font-weight:650;font-size:1.05rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:.82rem;color:var(--muted)}
+.tag{border-radius:6px;padding:1px 7px;font-weight:600}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.ok{background:var(--accent-soft);color:var(--accent)}
+
+.stepper{display:flex;align-items:center;flex:none}
+.stepper button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);font-size:1.4rem;font-weight:600;line-height:1;display:grid;place-items:center}
+.stepper button:active{transform:scale(.94)}
+.qty{min-width:58px;text-align:center;font-weight:800;font-size:1.25rem;line-height:1.1}
+.qty small{display:block;font-size:.72rem;font-weight:500;color:var(--muted)}
+
+.empty{background:var(--surface);border-radius:18px;padding:28px 22px;text-align:center;color:var(--muted)}
+.empty strong{display:block;color:var(--ink);font-size:1.1rem;margin-bottom:4px}
+
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.bar .inner{display:flex;gap:10px;max-width:528px;margin:0 auto}
+.bar button{flex:1;border:0;border-radius:16px;padding:16px 10px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1.05rem}
+.bar button.alt{background:var(--surface);color:var(--ink);border:1.5px solid var(--line)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:.95rem;max-width:calc(100% - 32px);text-align:center;z-index:5}
+
+body.ro .stepper button, body.ro .bar{display:none}
+body.ro .info{cursor:default}
+.seg.two{grid-template-columns:1fr 1fr}
+.hint2{margin:-4px 0 0;color:var(--muted);font-size:.9rem}
+.pickBtn{border:2px dashed var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:16px;padding:22px 12px;font-weight:700;font-size:1.05rem;width:100%}
+.scanErr{color:var(--bad);font-weight:600;margin:0}
+.thinking{text-align:center;padding:30px 10px 10px;font-weight:600}
+.thinking span{display:block;color:var(--muted);font-weight:400;font-size:.9rem;margin-top:6px}
+.dots{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-bottom:14px;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.25;transform:scale(.8)}to{opacity:1;transform:scale(1.2)}}
+.reviewNote{margin:-4px 0 0;color:var(--muted);font-size:.9rem}
+.rlist{display:grid;gap:10px}
+.rcard{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:8px;background:var(--bg)}
+.rcard.off{opacity:.55}
+.rtop{display:flex;align-items:center;gap:10px}
+.rtop input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+.rcard input,.rcard select{border:1.5px solid var(--line);border-radius:10px;padding:8px 9px;background:var(--surface);font-size:1rem;min-height:42px;min-width:0;width:100%}
+.rtop .rname{font-weight:650}
+.rrow{display:grid;grid-template-columns:72px 1fr 1.2fr;gap:6px}
+.rdate{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:.88rem;color:var(--muted)}
+.rnote{font-size:.82rem;color:var(--warn);font-weight:600}
+.sticky{position:sticky;bottom:0;background:var(--surface);padding:10px 0 4px;margin-top:0}
+dialog{overflow:auto}
+
+dialog{border:0;padding:0;background:var(--surface);color:var(--ink);width:100%;max-width:560px;border-radius:22px 22px 0 0;margin:auto auto 0;max-height:92dvh}
+dialog::backdrop{background:rgba(10,15,12,.45)}
+@media (min-width:600px){dialog{border-radius:22px;margin:auto}}
+.sheet{padding:22px 18px calc(18px + env(safe-area-inset-bottom,0px));display:grid;gap:16px}
+.sheet h3{margin:0;font-size:1.4rem;font-weight:800}
+label.f{display:grid;gap:6px;font-weight:600;font-size:.95rem}
+label.f .hint{font-weight:400;color:var(--muted);font-size:.82rem}
+.f input,.f select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:1rem;min-height:48px}
+.row2{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+fieldset{border:0;margin:0;padding:0}
+legend{font-weight:600;font-size:.95rem;margin-bottom:6px;padding:0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 4px;font-weight:600;font-size:.92rem}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.dateRow{display:flex;gap:8px}
+.dateRow input{flex:1}
+.dateRow button{flex:none;border:1.5px solid var(--line);background:transparent;border-radius:12px;padding:0 14px;font-weight:600}
+.actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:4px}
+.actions button{border-radius:14px;padding:14px;font-weight:700;font-size:1rem;border:1.5px solid var(--line);background:transparent}
+.actions .primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.del{background:none;border:0;color:var(--bad);font-weight:600;padding:8px;justify-self:center}
+.formErr{color:var(--bad);font-size:.9rem;margin:-6px 0 0;min-height:0}
+
+@media (prefers-reduced-motion: reduce){*{transition:none!important}.stepper button:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Shelf</h1>
+    <p class="status" id="status" role="status">Loading your list…</p>
+  </header>
+
+  <div class="attn">
+    <button class="soon" id="fSoon" aria-pressed="false"><span class="n" id="nSoon">0</span><span class="l">Use soon</span></button>
+    <button class="low" id="fLow" aria-pressed="false"><span class="n" id="nLow">0</span><span class="l">Running low</span></button>
+  </div>
+
+  <div class="chips" id="chips" role="group" aria-label="Show items in"></div>
+
+  <main id="main"></main>
+</div>
+
+<div class="bar"><div class="inner"><button class="alt" id="scanBtn" hidden>Scan photo</button><button id="addBtn">Add item</button></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<dialog id="scanDlg" aria-labelledby="scanTitle">
+  <div class="sheet">
+    <h3 id="scanTitle">Scan a photo</h3>
+
+    <div id="scanStep1" class="sheet" style="padding:0">
+      <fieldset>
+        <legend>What are you scanning?</legend>
+        <div class="seg two" id="scanMode"></div>
+      </fieldset>
+      <p class="hint2" id="modeHint"></p>
+      <p class="scanErr" id="scanErr" hidden></p>
+      <input type="file" id="scanFile" accept="image/*" multiple hidden>
+      <button type="button" class="pickBtn" id="pickBtn">Take or choose photos</button>
+      <div class="actions" style="grid-template-columns:1fr"><button type="button" id="scanCancel">Cancel</button></div>
+    </div>
+
+    <div id="scanStep2" hidden>
+      <div class="thinking"><span class="dots" aria-hidden="true"></span><br>Reading your photo<span>This usually takes 15 to 60 seconds.</span></div>
+      <div class="actions" style="grid-template-columns:1fr"><button type="button" id="scanStop">Stop</button></div>
+    </div>
+
+    <div id="scanStep3" class="sheet" style="padding:0" hidden>
+      <p class="reviewNote" id="reviewNote"></p>
+      <div class="rlist" id="reviewList"></div>
+      <div class="actions sticky">
+        <button type="button" id="reviewCancel">Cancel</button>
+        <button type="button" class="primary" id="reviewAdd">Add items</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="sheet">
+    <h3 id="dlgTitle">Add item</h3>
+    <label class="f">Name
+      <input id="fName" type="text" autocomplete="off" placeholder="e.g. Milk">
+    </label>
+    <div class="row2">
+      <label class="f">How many
+        <input id="fQty" type="number" inputmode="decimal" min="0" step="any" value="1">
+      </label>
+      <label class="f">Unit
+        <input id="fUnit" type="text" list="units" autocomplete="off" placeholder="pcs">
+      </label>
+    </div>
+    <datalist id="units">
+      <option value="pcs"><option value="pack"><option value="bottle"><option value="carton"><option value="can"><option value="jar"><option value="bag"><option value="box"><option value="kg"><option value="g"><option value="L"><option value="mL">
+    </datalist>
+    <fieldset>
+      <legend>Where it's stored</legend>
+      <div class="seg" id="fLoc"></div>
+    </fieldset>
+    <label class="f">Expires on <span class="hint">Leave empty if it doesn't expire</span>
+      <span class="dateRow"><input id="fExp" type="date"><button type="button" id="clearExp">Clear</button></span>
+    </label>
+    <label class="f">Warn me when I'm down to <span class="hint">Shows up under "Running low" at this amount or less</span>
+      <input id="fLowAt" type="number" inputmode="decimal" min="0" step="any" value="1">
+    </label>
+    <p class="formErr" id="formErr"></p>
+    <div class="actions">
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button type="button" class="primary" id="saveBtn">Save item</button>
+    </div>
+    <button type="button" class="del" id="delBtn" hidden>Delete item</button>
+  </div>
+</dialog>
+
+<script>
+const LOCS = [
+  {id:'fridge', label:'Fridge'},
+  {id:'freezer', label:'Freezer'},
+  {id:'pantry', label:'Pantry'},
+  {id:'basement', label:'Basement'},
+  {id:'garage', label:'Garage'},
+  {id:'other', label:'Other'}
+];
+let items = new Map();
+let filter = 'all';
+let store = null;
+let loaded = false;
+let readOnly = false;
+function setReadOnly(on){
+  readOnly = on;
+  document.body.classList.toggle('ro', on);
+  if(on){ setStatus('You can see this shelf but not change it. Ask the owner for edit access.'); render(); }
+}
+const pending = new Map();
+const $ = id => document.getElementById(id);
+
+/* ---------- helpers ---------- */
+function newId(){
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch(e){}
+  return Date.now().toString(36) + Math.random().toString(36).slice(2,10);
+}
+function daysUntil(s){
+  if(!s) return null;
+  const p = s.split('-').map(Number);
+  if(p.length!==3 || p.some(isNaN)) return null;
+  const t = new Date();
+  const a = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  const b = Date.UTC(p[0], p[1]-1, p[2]);
+  return Math.round((b-a)/86400000);
+}
+function info(it){
+  const d = daysUntil(it.expiry);
+  const qty = Number(it.qty)||0;
+  const lowAt = Number(it.lowAt)||0;
+  return {
+    d,
+    expired: d!==null && d<0,
+    soon: d!==null && d>=0 && d<=3,
+    out: qty<=0,
+    low: qty<=0 || (lowAt>0 && qty<=lowAt)
+  };
+}
+function urgency(it){
+  const s = info(it);
+  if(s.expired) return 0;
+  if(s.soon) return 1;
+  if(s.out) return 2;
+  if(s.low) return 3;
+  return 4;
+}
+function sortItems(arr){
+  return arr.sort((a,b)=>{
+    const u = urgency(a)-urgency(b); if(u) return u;
+    const da = daysUntil(a.expiry), db = daysUntil(b.expiry);
+    if(da!==null && db!==null && da!==db) return da-db;
+    if(da!==null && db===null) return -1;
+    if(da===null && db!==null) return 1;
+    return (a.name||'').localeCompare(b.name||'');
+  });
+}
+function fmtQty(n){
+  n = Number(n)||0;
+  return Number.isInteger(n) ? String(n) : String(Math.round(n*100)/100);
+}
+function expiryText(d, est){
+  if(d===null) return null;
+  if(d<-1) return `Expired ${-d} days ago`;
+  if(d===-1) return 'Expired yesterday';
+  if(d===0) return 'Expires today';
+  if(d===1) return 'Expires tomorrow';
+  return est ? `Good for about ${d} days` : `Expires in ${d} days`;
+}
+function localToday(){
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+}
+function addDays(dateStr, n){
+  const p = dateStr.split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1]-1, p[2] + Math.round(n)));
+  return d.toISOString().slice(0,10);
+}
+let toastTimer = null;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ t.hidden = true; }, 3500);
+}
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text!=null) e.textContent = text;
+  return e;
+}
+function setStatus(msg, err){
+  const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err);
+}
+
+/* ---------- rendering ---------- */
+function renderChips(){
+  const c = $('chips'); c.textContent = '';
+  [{id:'all',label:'All'}, ...LOCS].forEach(l=>{
+    const b = el('button','chip',l.label);
+    b.setAttribute('aria-pressed', filter===l.id);
+    b.onclick = ()=>{ filter = l.id; render(); };
+    c.appendChild(b);
+  });
+}
+function renderRow(it){
+  const s = info(it);
+  const li = el('li','item');
+  const btn = el('button','info');
+  btn.setAttribute('aria-label', `Edit ${it.name}`);
+  btn.appendChild(el('span','name',it.name));
+  const meta = el('span','meta');
+  const et = expiryText(s.d, it.expiryEstimated);
+  if(et) meta.appendChild(el('span', 'tag ' + (s.expired||s.soon ? 'bad' : 'ok'), et));
+  if(s.out) meta.appendChild(el('span','tag warn','Out'));
+  else if(s.low) meta.appendChild(el('span','tag warn','Running low'));
+  if(filter!=='all' && (filter==='soon'||filter==='low')){
+    const loc = LOCS.find(l=>l.id===it.location);
+    meta.appendChild(el('span','', loc ? loc.label : 'Other'));
+  }
+  if(!meta.childNodes.length) meta.appendChild(el('span','', 'No expiry date'));
+  btn.appendChild(meta);
+  btn.onclick = ()=>{ if(!readOnly) openSheet(it); };
+
+  const st = el('div','stepper');
+  const minus = el('button','', '−'); minus.setAttribute('aria-label',`One less ${it.name}`);
+  const plus = el('button','', '+'); plus.setAttribute('aria-label',`One more ${it.name}`);
+  const q = el('div','qty', fmtQty(it.qty));
+  if(it.unit){ q.appendChild(el('small','',it.unit)); }
+  minus.onclick = ()=>bump(it.id,-1);
+  plus.onclick = ()=>bump(it.id,1);
+  st.append(minus,q,plus);
+
+  li.append(btn, st);
+  return li;
+}
+function renderEmpty(main, title, body){
+  const e = el('div','empty');
+  e.appendChild(el('strong','',title));
+  e.appendChild(el('span','',body));
+  main.appendChild(e);
+}
+function render(){
+  renderChips();
+  const all = [...items.values()];
+  const soonN = all.filter(i=>{const s=info(i);return s.expired||s.soon;}).length;
+  const lowN = all.filter(i=>info(i).low).length;
+  $('nSoon').textContent = soonN; $('nLow').textContent = lowN;
+  $('fSoon').classList.toggle('zero', !soonN); $('fLow').classList.toggle('zero', !lowN);
+  $('fSoon').setAttribute('aria-pressed', filter==='soon');
+  $('fLow').setAttribute('aria-pressed', filter==='low');
+
+  const main = $('main'); main.textContent = '';
+  if(!loaded) return;
+
+  if(!all.length){
+    renderEmpty(main, 'Your shelf is empty', 'Start with what\u2019s in your fridge right now. Tap Add item below.');
+    return;
+  }
+
+  if(filter==='soon' || filter==='low'){
+    const list = sortItems(all.filter(i=>{const s=info(i); return filter==='soon' ? (s.expired||s.soon) : s.low;}));
+    main.appendChild(el('h2','group', filter==='soon' ? 'Use these first' : 'Time to restock'));
+    if(!list.length){ renderEmpty(main, 'All good', filter==='soon' ? 'Nothing expires in the next 3 days.' : 'Nothing is running low.'); return; }
+    const ul = el('ul','list'); list.forEach(i=>ul.appendChild(renderRow(i))); main.appendChild(ul);
+    return;
+  }
+
+  const locs = filter==='all' ? LOCS : LOCS.filter(l=>l.id===filter);
+  let shown = 0;
+  locs.forEach(l=>{
+    const list = sortItems(all.filter(i=>(LOCS.some(x=>x.id===i.location)?i.location:'other')===l.id));
+    if(!list.length) return;
+    shown += list.length;
+    const h = el('h2','group', l.label); h.appendChild(el('span','', String(list.length))); main.appendChild(h);
+    const ul = el('ul','list'); list.forEach(i=>ul.appendChild(renderRow(i))); main.appendChild(ul);
+  });
+  if(!shown){
+    const name = (LOCS.find(l=>l.id===filter)||{}).label || '';
+    renderEmpty(main, `Nothing in the ${name.toLowerCase()}`, 'Tap Add item to put something here.');
+  }
+}
+
+/* ---------- saving ---------- */
+function clean(it){
+  return {
+    name: String(it.name||'').slice(0,80),
+    qty: Number(it.qty)||0,
+    unit: String(it.unit||'').slice(0,20),
+    location: it.location||'other',
+    expiry: it.expiry||'',
+    lowAt: Number(it.lowAt)||0,
+    expiryEstimated: !!(it.expiry && it.expiryEstimated),
+    updatedAt: Date.now()
+  };
+}
+function saveNow(it){
+  if(pending.has(it.id)){ clearTimeout(pending.get(it.id)); }
+  pending.set(it.id, null);
+  return store.save(it).then(()=>{ pending.delete(it.id); },
+    e=>{ pending.delete(it.id);
+      if(e && e.code==='invalid_argument'){ setReadOnly(true); return; }
+      setStatus(`Couldn\u2019t save \u201c${it.name}\u201d. Check your connection and try again.`, true); });
+}
+function scheduleSave(it){
+  if(pending.get(it.id)) clearTimeout(pending.get(it.id));
+  pending.set(it.id, setTimeout(()=>saveNow(items.get(it.id)||it), 600));
+}
+function bump(id, delta){
+  const it = items.get(id); if(!it) return;
+  const next = Math.max(0, Math.round(((Number(it.qty)||0)+delta)*100)/100);
+  if(next===it.qty) return;
+  const upd = {...it, qty: next};
+  items.set(id, upd); render(); scheduleSave(upd);
+}
+
+/* ---------- sheet ---------- */
+let editing = null; let selLoc = 'fridge';
+function renderLocSeg(){
+  const seg = $('fLoc'); seg.textContent='';
+  LOCS.forEach(l=>{
+    const b = el('button','',l.label); b.type='button';
+    b.setAttribute('aria-pressed', selLoc===l.id);
+    b.onclick = ()=>{ selLoc=l.id; renderLocSeg(); };
+    seg.appendChild(b);
+  });
+}
+function openSheet(it){
+  editing = it ? it.id : null;
+  $('dlgTitle').textContent = it ? 'Edit item' : 'Add item';
+  $('fName').value = it ? it.name : '';
+  $('fQty').value = it ? fmtQty(it.qty) : '1';
+  $('fUnit').value = it ? (it.unit||'') : '';
+  $('fExp').value = it ? (it.expiry||'') : '';
+  $('fLowAt').value = it ? fmtQty(it.lowAt) : '1';
+  selLoc = it ? (it.location||'other') : (LOCS.some(l=>l.id===filter) ? filter : 'fridge');
+  $('formErr').textContent='';
+  $('delBtn').hidden = !it;
+  renderLocSeg();
+  $('dlg').showModal();
+  if(!it) setTimeout(()=>$('fName').focus(), 50);
+}
+function closeSheet(){ $('dlg').close(); editing=null; }
+$('addBtn').onclick = ()=>openSheet(null);
+$('cancelBtn').onclick = closeSheet;
+$('clearExp').onclick = ()=>{ $('fExp').value=''; };
+$('dlg').addEventListener('click', e=>{ if(e.target===$('dlg')) closeSheet(); });
+$('saveBtn').onclick = ()=>{
+  if(!store) return;
+  const name = $('fName').value.trim();
+  if(!name){ $('formErr').textContent='Give the item a name.'; $('fName').focus(); return; }
+  const qty = parseFloat($('fQty').value);
+  if(isNaN(qty) || qty<0){ $('formErr').textContent='Enter how many you have (0 or more).'; $('fQty').focus(); return; }
+  const lowAt = parseFloat($('fLowAt').value);
+  const id = editing || newId();
+  const prev = editing ? items.get(editing) : null;
+  const exp = $('fExp').value;
+  const est = !!(prev && prev.expiryEstimated && prev.expiry===exp);
+  const it = {id, ...clean({name, qty, unit:$('fUnit').value.trim(), location:selLoc, expiry:exp, expiryEstimated:est, lowAt: isNaN(lowAt)?0:Math.max(0,lowAt)})};
+  items.set(id, it);
+  closeSheet(); render();
+  saveNow(it);
+};
+$('delBtn').onclick = ()=>{
+  const it = items.get(editing); if(!it) return;
+  if(!confirm(`Delete \u201c${it.name}\u201d from your shelf?`)) return;
+  if(pending.get(it.id)) clearTimeout(pending.get(it.id));
+  pending.delete(it.id);
+  items.delete(it.id); closeSheet(); render();
+  store.remove(it.id).catch(()=>setStatus(`Couldn\u2019t delete \u201c${it.name}\u201d. Try again.`, true));
+};
+$('fName').addEventListener('keydown', e=>{ if(e.key==='Enter') $('saveBtn').click(); });
+
+$('fSoon').onclick = ()=>{ filter = filter==='soon' ? 'all' : 'soon'; render(); };
+$('fLow').onclick = ()=>{ filter = filter==='low' ? 'all' : 'low'; render(); };
+
+/* ---------- scanning ---------- */
+let sample = null, imgLimits = null, scanMode = 'receipt', scanCtl = null, review = [], reviewMode = 'receipt';
+const MODES = [
+  {id:'receipt', label:'Receipt', hint:'New groceries are added on top of what you already have. Best-before dates are estimated from the purchase date.'},
+  {id:'photo', label:'Fridge or pantry', hint:'Claude counts what it can see. Things already on your shelf are left alone unless you tick them.'}
+];
+async function initScan(use){
+  try {
+    sample = await use('sample');
+    if(!sample) return;
+    const lim = await sample.limits().catch(()=>null);
+    if(!lim || !lim.images) return;
+    imgLimits = lim.images;
+    if(imgLimits.mediaTypes && imgLimits.mediaTypes.length) $('scanFile').accept = imgLimits.mediaTypes.join(',');
+    $('scanBtn').hidden = false;
+  } catch(e){}
+}
+function scanStep(n){
+  [1,2,3].forEach(i=>{ $('scanStep'+i).hidden = i!==n; });
+  $('scanTitle').textContent = n===3 ? 'Check before adding' : 'Scan a photo';
+}
+function renderModes(){
+  const seg = $('scanMode'); seg.textContent='';
+  MODES.forEach(m=>{
+    const b = el('button','',m.label); b.type='button';
+    b.setAttribute('aria-pressed', scanMode===m.id);
+    b.onclick = ()=>{ scanMode=m.id; renderModes(); };
+    seg.appendChild(b);
+  });
+  const m = MODES.find(x=>x.id===scanMode);
+  const many = imgLimits && imgLimits.maxCount>1 ? ` You can pick up to ${imgLimits.maxCount} photos at once, for example a long receipt in parts.` : '';
+  $('modeHint').textContent = m.hint + many;
+}
+function scanError(msg){
+  $('scanErr').textContent = msg; $('scanErr').hidden = !msg;
+}
+function openScan(){
+  scanError(''); scanStep(1); renderModes(); $('scanDlg').showModal();
+}
+function closeScan(){
+  if(scanCtl){ scanCtl.abort(); scanCtl=null; }
+  $('scanDlg').close();
+}
+function errorCopy(code){
+  switch(code){
+    case 'not_granted': return 'Scanning needs your OK to use Claude. Reload the page and allow it when asked.';
+    case 'rate_limited': return 'You\u2019ve reached a usage limit for now. Try again a bit later.';
+    case 'image_rejected': return 'That photo couldn\u2019t be read. Try a different photo (JPEG or PNG).';
+    case 'session_expired': return 'You\u2019ve been signed out. Sign in to Claude again, then retry.';
+    case 'refused': return 'Claude couldn\u2019t process that photo. Try a different one.';
+    case 'sampling_disabled': return 'Scanning isn\u2019t available on this account.';
+    default: return 'Something went wrong reading the photo. Try again.';
+  }
+}
+function buildPrompt(mode){
+  const today = localToday();
+  const existing = [...items.values()].map(i=>i.name).slice(0,300);
+  const common = `Today is ${today}. Storage places: "fridge", "freezer", "pantry", "basement", "garage", "other". Use "garage" for car, outdoor and yard supplies (motor oil, washer fluid, driveway salt) and "basement" only when the photo shows a basement or the item is clearly bulk backup stock; otherwise non-food and household goods go in "other".
+Items already on the user's shelf: ${JSON.stringify(existing)}
+For each item you list, if it is the same product as one already on the shelf, put that exact existing name in "existing"; otherwise use "".
+Reply with only this JSON shape:
+{"receiptDate": "YYYY-MM-DD" or null, "items": [{"name": "Milk 2% (4 L)", "qty": 1, "unit": "bag", "location": "fridge", "bestBeforeDays": 10, "existing": ""}]}`;
+  if(mode==='receipt') return `The images are a grocery store receipt (possibly several photos of one long receipt). List every product that was bought.
+- Turn store abbreviations into plain, short product names a person would use at home (for example "GV 2% MLK 4L" becomes "Milk 2% (4 L)").
+- Skip lines that are not products: bags, deposits, eco fees, taxes, discounts, coupons, subtotals, totals and payment lines.
+- If the same product appears on several lines, list it once and add up the quantities.
+- qty is how many units were bought. For items sold by weight, use the weight as qty with unit "kg" (or "lb" if the receipt uses pounds).
+- unit is a short word like "pcs", "pack", "bottle", "carton", "can", "jar", "bag", "box", "kg".
+- location is where the item is normally stored at home right after buying.
+- bestBeforeDays is the typical number of days the item stays good from the purchase date, stored unopened in that location (for example fresh berries 4, bread 5, milk 10, yogurt 14, eggs 28, frozen foods 180, dry pasta 365, canned goods 730). Use null only for things that never go bad, like cleaning supplies or paper towels.
+- receiptDate is the purchase date printed on the receipt, or null if you can't read it.
+${common}`;
+  return `The images are photos of the user's fridge, freezer, pantry, basement storage or garage. List every food or household item you can identify.
+- Use plain, short names. Only include items you can actually see; don't guess about hidden items.
+- qty is how many of that item you can count (packages, bottles, pieces). If it's hard to count, give your best estimate.
+- unit is a short word like "pcs", "pack", "bottle", "carton", "can", "jar", "bag", "box".
+- location is where each photo appears to be taken: "fridge", "freezer", "pantry", "basement" or "garage".
+- bestBeforeDays is your best estimate of how many more days from today the item stays good, based on the type of item and how it looks. Assume opened containers have been open a few days; leftovers in containers get 3.
+- receiptDate is null.
+${common}`;
+}
+async function runScan(files){
+  if(!files.length) return;
+  if(imgLimits && files.length > imgLimits.maxCount){
+    scanError(`Pick up to ${imgLimits.maxCount} photos at a time.`); return;
+  }
+  scanError(''); scanStep(2);
+  const mode = scanMode;
+  const ctl = new AbortController(); scanCtl = ctl;
+  try {
+    const res = await sample.json(buildPrompt(mode), {images: files, signal: ctl.signal, modelTier: 'default'});
+    if(scanCtl!==ctl) return;
+    scanCtl = null;
+    const list = res && Array.isArray(res.items) ? res.items : [];
+    if(!list.length){ scanStep(1); scanError('No items found in that photo. Try a closer, brighter photo.'); return; }
+    buildReview(res, list, mode);
+  } catch(e){
+    if(scanCtl===ctl) scanCtl = null;
+    if(e && e.code==='cancelled'){ if($('scanDlg').open) scanStep(1); return; }
+    scanStep(1); scanError(errorCopy(e && e.code));
+    if(e && (e.code==='not_granted' || e.code==='sampling_disabled')) $('scanBtn').hidden = true;
+  }
+}
+function findExisting(r){
+  const keys = [r.existing, r.name].filter(Boolean).map(s=>String(s).trim().toLowerCase());
+  for(const it of items.values()){
+    if(keys.includes(String(it.name||'').trim().toLowerCase())) return it;
+  }
+  return null;
+}
+function buildReview(res, list, mode){
+  reviewMode = mode;
+  const today = localToday();
+  let base = today;
+  if(mode==='receipt' && typeof res.receiptDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(res.receiptDate)){
+    const d = daysUntil(res.receiptDate);
+    if(d!==null && d<=0 && d>=-30) base = res.receiptDate;
+  }
+  review = list.slice(0,80).map(r=>{
+    const ex = findExisting(r || {});
+    const days = Number(r && r.bestBeforeDays);
+    const hasDays = r && r.bestBeforeDays!==null && r.bestBeforeDays!==undefined && !isNaN(days) && days>=0;
+    const loc = LOCS.some(l=>l.id===r.location) ? r.location : 'other';
+    return {
+      checked: mode==='receipt' ? true : !ex,
+      name: String((r && r.name) || '').slice(0,80),
+      qty: Math.max(0, Number(r && r.qty) || 1),
+      unit: String((r && r.unit) || '').slice(0,20),
+      location: ex && mode==='photo' ? (ex.location||loc) : (ex ? (ex.location||loc) : loc),
+      expiry: hasDays ? addDays(base, days) : '',
+      est: true,
+      existingId: ex ? ex.id : null
+    };
+  }).filter(r=>r.name);
+  const where = mode==='receipt' ? (base!==today ? `bought on ${base}` : 'from your receipt') : 'in your photo';
+  $('reviewNote').textContent = `Found ${review.length} item${review.length===1?'':'s'} ${where}. Fix anything that looks wrong, untick what you don\u2019t want, then add.`;
+  renderReview(); scanStep(3);
+}
+function renderReview(){
+  const box = $('reviewList'); box.textContent='';
+  review.forEach(r=>{
+    const card = el('div','rcard' + (r.checked?'':' off'));
+    const top = el('div','rtop');
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.checked=r.checked;
+    cb.setAttribute('aria-label', `Include ${r.name}`);
+    cb.onchange = ()=>{ r.checked = cb.checked; card.classList.toggle('off', !r.checked); updateAddBtn(); };
+    const nm = document.createElement('input'); nm.className='rname'; nm.value=r.name; nm.setAttribute('aria-label','Name');
+    nm.oninput = ()=>{ r.name = nm.value; };
+    top.append(cb, nm); card.appendChild(top);
+
+    const ex = r.existingId ? items.get(r.existingId) : null;
+    if(ex){
+      const have = `${fmtQty(ex.qty)}${ex.unit?' '+ex.unit:''}`;
+      card.appendChild(el('div','rnote', reviewMode==='receipt'
+        ? `Already on your shelf (${have}). This adds to it.`
+        : `Already on your shelf (${have}). Tick to update the count from this photo.`));
+    }
+
+    const row = el('div','rrow');
+    const q = document.createElement('input'); q.type='number'; q.inputMode='decimal'; q.min='0'; q.step='any'; q.value=fmtQty(r.qty); q.setAttribute('aria-label','How many');
+    q.oninput = ()=>{ const v=parseFloat(q.value); r.qty = isNaN(v)?0:Math.max(0,v); };
+    const u = document.createElement('input'); u.value=r.unit; u.placeholder='unit'; u.setAttribute('list','units'); u.setAttribute('aria-label','Unit');
+    u.oninput = ()=>{ r.unit = u.value.trim(); };
+    const s = document.createElement('select'); s.setAttribute('aria-label','Where it\u2019s stored');
+    LOCS.forEach(l=>{ const o=document.createElement('option'); o.value=l.id; o.textContent=l.label; if(l.id===r.location) o.selected=true; s.appendChild(o); });
+    s.onchange = ()=>{ r.location = s.value; };
+    row.append(q,u,s); card.appendChild(row);
+
+    const dr = el('label','rdate');
+    dr.appendChild(el('span','', 'Best before'));
+    const di = document.createElement('input'); di.type='date'; di.value=r.expiry;
+    di.onchange = ()=>{ r.expiry = di.value; r.est = false; };
+    dr.appendChild(di); card.appendChild(dr);
+
+    box.appendChild(card);
+  });
+  updateAddBtn();
+}
+function updateAddBtn(){
+  const n = review.filter(r=>r.checked && r.name.trim()).length;
+  $('reviewAdd').textContent = n ? `Add ${n} item${n===1?'':'s'}` : 'Add items';
+  $('reviewAdd').disabled = !n;
+}
+async function applyReview(){
+  if(!store) return;
+  const chosen = review.filter(r=>r.checked && r.name.trim());
+  const toSave = [];
+  chosen.forEach(r=>{
+    const ex = r.existingId ? items.get(r.existingId) : null;
+    if(ex){
+      let upd;
+      if(reviewMode==='receipt'){
+        const keepOld = (Number(ex.qty)||0)>0 && ex.expiry && r.expiry && ex.expiry < r.expiry;
+        upd = {...ex,
+          qty: Math.round(((Number(ex.qty)||0) + r.qty)*100)/100,
+          expiry: keepOld ? ex.expiry : (r.expiry || ex.expiry || ''),
+          expiryEstimated: keepOld ? !!ex.expiryEstimated : (r.expiry ? r.est : !!ex.expiryEstimated)};
+      } else {
+        upd = {...ex, qty: r.qty, location: r.location,
+          expiry: r.expiry || ex.expiry || '',
+          expiryEstimated: r.expiry ? r.est : !!ex.expiryEstimated};
+      }
+      upd = {id: ex.id, ...clean(upd)};
+      items.set(ex.id, upd); toSave.push(upd);
+    } else {
+      const it = {id:newId(), ...clean({name:r.name.trim(), qty:r.qty, unit:r.unit, location:r.location, expiry:r.expiry, expiryEstimated:r.est, lowAt:1})};
+      items.set(it.id, it); toSave.push(it);
+    }
+  });
+  $('scanDlg').close(); render();
+  toast(`Added ${chosen.length} item${chosen.length===1?'':'s'} to your shelf`);
+  for(const it of toSave){ await saveNow(it); }
+}
+$('scanBtn').onclick = openScan;
+$('pickBtn').onclick = ()=>{ $('scanFile').value=''; $('scanFile').click(); };
+$('scanFile').onchange = ()=>{ runScan([...$('scanFile').files]); };
+$('scanCancel').onclick = closeScan;
+$('scanStop').onclick = ()=>{ if(scanCtl){ scanCtl.abort(); } };
+$('reviewCancel').onclick = ()=>{ if(confirm('Discard these scanned items?')) closeScan(); };
+$('reviewAdd').onclick = applyReview;
+$('scanDlg').addEventListener('cancel', ()=>{ if(scanCtl){ scanCtl.abort(); scanCtl=null; } });
+
+/* ---------- storage setup ---------- */
+function useLocal(){
+  const KEY = 'shelf-items-v1';
+  try { const raw = localStorage.getItem(KEY); if(raw){ JSON.parse(raw).forEach(i=>items.set(i.id,i)); } } catch(e){}
+  const persist = ()=>{ try { localStorage.setItem(KEY, JSON.stringify([...items.values()])); return Promise.resolve(); } catch(e){ return Promise.reject(e); } };
+  store = { save: ()=>persist(), remove: ()=>persist() };
+  loaded = true;
+  setStatus('Saved on this device only');
+  render();
+}
+async function init(){
+  render();
+  const use = window.claude && window.claude.use ? n=>window.claude.use(n) : null;
+  if(!use){ useLocal(); return; }
+  initScan(use);
+  let db=null, user=null, uid=null;
+  try { [db, user] = await Promise.all([use('db'), use('user')]); uid = user ? await user.id() : null; } catch(e){}
+  if(!db){ useLocal(); return; }
+  const col = db.collection('items');
+  let canWrite = null;
+  try { canWrite = user ? await user.can('data.write') : null; } catch(e){}
+  store = {
+    save: it => col.doc(it.id).set(clean(it)),
+    remove: id => col.doc(id).delete()
+  };
+  if(canWrite===false) setReadOnly(true);
+  else if(uid){
+    /* move items saved before sharing (private list) into the shared shelf */
+    try {
+      const priv = db.collection('data/users/' + uid);
+      const old = await priv.get();
+      for(const d of old.docs){
+        await col.doc(d.id).set({...d.data()});
+        await priv.doc(d.id).delete();
+      }
+    } catch(e){}
+  }
+  col.onSnapshot(snap=>{
+    const next = new Map();
+    snap.docs.forEach(d=>{
+      if(pending.has(d.id) && items.has(d.id)) next.set(d.id, items.get(d.id));
+      else next.set(d.id, {id:d.id, ...d.data()});
+    });
+    pending.forEach((_,id)=>{ if(!next.has(id) && items.has(id)) next.set(id, items.get(id)); });
+    items = next; loaded = true;
+    if(!readOnly) setStatus('Shared shelf: everyone with access sees and edits the same list');
+    render();
+  }, err=>{
+    loaded = true;
+    setStatus('Can\u2019t reach your saved list right now. Reload the page to try again.', true);
+    render();
+  });
+}
+init();
+if('serviceWorker' in navigator){ window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
+</script>
+</body>
+</html>

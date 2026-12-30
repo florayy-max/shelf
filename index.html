@@ -59,6 +59,13 @@ header h1{font-size:2.6rem;font-weight:800;letter-spacing:-0.03em;line-height:1;
 .attn button[aria-pressed="true"]{border-color:var(--ink)}
 .attn button.zero .n{color:var(--muted)}
 
+.search{position:relative;margin-bottom:12px}
+.search input{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:12px 44px 12px 42px;background:var(--surface);font-size:1rem;min-height:48px;-webkit-appearance:none;appearance:none}
+.search::before{content:"";position:absolute;left:15px;top:50%;width:13px;height:13px;margin-top:-9px;border:2px solid var(--muted);border-radius:50%}
+.search::after{content:"";position:absolute;left:28px;top:50%;width:7px;height:2px;margin-top:5px;background:var(--muted);transform:rotate(45deg)}
+.search input::-webkit-search-cancel-button{display:none}
+.search button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:50%;background:var(--bg);font-size:1.3rem;line-height:1;color:var(--muted)}
+.emptyAdd{margin-top:14px;border:0;border-radius:12px;padding:12px 18px;background:var(--accent);color:var(--accent-ink);font-weight:700}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:7px 15px;font-weight:600;font-size:.95rem}
@@ -182,6 +189,10 @@ header{position:relative}
     <button class="low" id="fLow" aria-pressed="false"><span class="n" id="nLow">0</span><span class="l">Running low</span></button>
   </div>
 
+  <div class="search">
+    <input id="q" type="search" placeholder="Search your shelf" autocomplete="off" enterkeyhint="search" aria-label="Search your shelf">
+    <button type="button" id="qClear" aria-label="Clear search" hidden>&times;</button>
+  </div>
   <div class="chips" id="chips" role="group" aria-label="Show items in"></div>
 
   <main id="main"></main>
@@ -269,6 +280,8 @@ const LOCS = [
 ];
 let items = new Map();
 let filter = 'all';
+let query = '';
+function norm(t){ return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
 let store = null;
 let loaded = false;
 let readOnly = false;
@@ -365,8 +378,8 @@ function renderChips(){
   const c = $('chips'); c.textContent = '';
   [{id:'all',label:'All'}, ...LOCS].forEach(l=>{
     const b = el('button','chip',l.label);
-    b.setAttribute('aria-pressed', filter===l.id);
-    b.onclick = ()=>{ filter = l.id; render(); };
+    b.setAttribute('aria-pressed', !query && filter===l.id);
+    b.onclick = ()=>{ filter = l.id; if(query){ $('q').value=''; query=''; $('qClear').hidden=true; } render(); };
     c.appendChild(b);
   });
 }
@@ -381,7 +394,7 @@ function renderRow(it){
   if(et) meta.appendChild(el('span', 'tag ' + (s.expired||s.soon ? 'bad' : 'ok'), et));
   if(s.out) meta.appendChild(el('span','tag warn','Out'));
   else if(s.low) meta.appendChild(el('span','tag warn','Running low'));
-  if(filter!=='all' && (filter==='soon'||filter==='low')){
+  if(query || (filter!=='all' && (filter==='soon'||filter==='low'))){
     const loc = LOCS.find(l=>l.id===it.location);
     meta.appendChild(el('span','', loc ? loc.label : 'Other'));
   }
@@ -414,14 +427,39 @@ function render(){
   const lowN = all.filter(i=>info(i).low).length;
   $('nSoon').textContent = soonN; $('nLow').textContent = lowN;
   $('fSoon').classList.toggle('zero', !soonN); $('fLow').classList.toggle('zero', !lowN);
-  $('fSoon').setAttribute('aria-pressed', filter==='soon');
-  $('fLow').setAttribute('aria-pressed', filter==='low');
+  $('fSoon').setAttribute('aria-pressed', !query && filter==='soon');
+  $('fLow').setAttribute('aria-pressed', !query && filter==='low');
 
   const main = $('main'); main.textContent = '';
   if(!loaded) return;
 
   if(!all.length){
     renderEmpty(main, 'Your shelf is empty', 'Start with what\u2019s in your fridge right now. Tap Add item below.');
+    return;
+  }
+
+  if(query){
+    const words = norm(query).split(/\s+/).filter(Boolean);
+    const hits = sortItems(all.filter(i=>{
+      const loc = (LOCS.find(l=>l.id===i.location)||{}).label || '';
+      const hay = norm(i.name + ' ' + (i.unit||'') + ' ' + loc);
+      return words.every(w=>hay.includes(w));
+    }));
+    const h = el('h2','group', `Results for \u201c${query}\u201d`); h.appendChild(el('span','', String(hits.length))); main.appendChild(h);
+    if(!hits.length){
+      const e = el('div','empty');
+      e.appendChild(el('strong','', 'Not on your shelf'));
+      e.appendChild(el('span','', `Nothing matches \u201c${query}\u201d.`));
+      if(!readOnly && store){
+        e.appendChild(document.createElement('br'));
+        const add = el('button','emptyAdd', `Add \u201c${query}\u201d`);
+        add.onclick = ()=>{ openSheet(null); $('fName').value = query; };
+        e.appendChild(add);
+      }
+      main.appendChild(e);
+      return;
+    }
+    const ul = el('ul','list'); hits.forEach(i=>ul.appendChild(renderRow(i))); main.appendChild(ul);
     return;
   }
 
@@ -538,8 +576,12 @@ $('delBtn').onclick = ()=>{
 };
 $('fName').addEventListener('keydown', e=>{ if(e.key==='Enter') $('saveBtn').click(); });
 
-$('fSoon').onclick = ()=>{ filter = filter==='soon' ? 'all' : 'soon'; render(); };
-$('fLow').onclick = ()=>{ filter = filter==='low' ? 'all' : 'low'; render(); };
+$('q').addEventListener('input', ()=>{ query = $('q').value.trim(); $('qClear').hidden = !$('q').value; render(); });
+$('q').addEventListener('keydown', e=>{ if(e.key==='Enter') $('q').blur(); if(e.key==='Escape'){ $('qClear').click(); } });
+$('qClear').onclick = ()=>{ $('q').value=''; query=''; $('qClear').hidden = true; render(); $('q').focus(); };
+function clearSearch(){ if(query){ $('q').value=''; query=''; $('qClear').hidden=true; } }
+$('fSoon').onclick = ()=>{ clearSearch(); filter = filter==='soon' ? 'all' : 'soon'; render(); };
+$('fLow').onclick = ()=>{ clearSearch(); filter = filter==='low' ? 'all' : 'low'; render(); };
 
 /* ---------- scanning ---------- */
 let sample = null, imgLimits = null, scanMode = 'receipt', scanCtl = null, review = [], reviewMode = 'receipt';

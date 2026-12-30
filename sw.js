@@ -1,5 +1,5 @@
 // Lets Shelf open even without internet. Bump the version when files change.
-const CACHE = 'shelf-v6';
+const CACHE = 'shelf-v7';
 const FILES = ['./', './index.html', './config.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
